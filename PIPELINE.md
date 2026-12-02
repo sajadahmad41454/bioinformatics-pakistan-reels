@@ -35,6 +35,7 @@ Metricool free plan = 20 posts/month. This plan uses ~21/month (13 Reels + 8 Lin
 - **Posters must not all look the same.** Rotate `style=` in `engine/poster.py` (navy, light, forest, plum); don't reuse the previous poster's style. Keep text short; look at the PNG before posting.
 
 ## Reels (Instagram)
+- **This file overrides older wording in the scheduled task's prompt.** If the prompt says "Fri DISEASE / BIOLOGY" or "at most one disease Reel per week", ignore that: since 2 Dec 2026 the rule is the rotation below (Mon ALGORITHM / METHOD, Wed TOOL / PIPELINE STEP, Fri DISEASE only on the first Friday of the month, other Fridays FUN / MEME or DOMAIN EXPLORER).
 - **Owner's instruction (19 Nov 2026): the feed had become disease-only. Reels must be mostly bioinformatics itself, with variety.**
 - **Owner's update (2 Dec 2026): the Biopython TOOL Reel (2 Dec) got ~400 views and 15 new followers in its first day — real code, real outputs, one clear tool works. Explore more unique topics like this: variant calling, a detailed look at ONE step of a genomics workflow, proteomics, and other bioinformatics domains that connect to other fields. Disease Reels only ONCE A MONTH, and they must be unique and interesting (not a standard "what is disease X" explainer). Everything else: explore different interesting topics.**
   Fixed weekly rotation:
