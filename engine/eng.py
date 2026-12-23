@@ -84,18 +84,25 @@ _r = np.random.default_rng(2)
 PP = _r.uniform([0, 0], [W, H], (70, 2)); PV = _r.normal(0, 1, (70, 2)) * [5, 9]; PS = _r.uniform(3, 22, 70)
 
 class Video:
-    def __init__(self, name, tag, tagcol, scenes, heads, gap=0.45, start=0.7, outro=2.8):
-        """scenes: list of (func, i0, i1); heads: list of (i0, i1, small, big)"""
+    def __init__(self, name, tag, tagcol, scenes, heads, gap=0.45, start=0.7, outro=2.8, hook=None):
+        """scenes: list of (func, i0, i1); heads: list of (i0, i1, small, big)
+        hook (suspense format, see PIPELINE.md): dict(kicker="SHORT CAPS LINE", q="Big question\non 2-3 lines",
+             upto=1 (last narration line that belongs to the hook), reveal=k (narration line that gives the answer),
+             answer="Answer text\non 1-3 lines", pause=0.9 (extra silence + riser before the reveal), cover_q=optional shorter question for the cover)"""
         J = json.load(open("tts.json"))[name]
         self.name, self.tag, self.tagcol = name, tag, tagcol
         self.D, self.L, self.SR = J["durs"], J["lines"], J["sr"]
-        self.T = []; t = start
-        for d in self.D: self.T.append(t); t += d + gap
+        self.hook = hook
+        self.T = []; t = 0.15 if hook else start
+        for i, d in enumerate(self.D):
+            if hook and i == hook["reveal"]: t += hook.get("pause", 0.9)
+            self.T.append(t); t += d + gap
         self.END = self.T[-1] + self.D[-1] + outro
         self.N = int(self.END * FPS); self.scenes = scenes; self.heads = heads
 
     def tw(self, i0, i1):
         a = self.T[i0] - 0.35
+        if self.hook and i0 == 0: a = -1.0  # first frame fully drawn (sharp preview / cover)
         b = (self.T[i1 + 1] - 0.1) if i1 + 1 < len(self.T) else self.END - 1.2
         return a, b
 
@@ -118,6 +125,7 @@ class Video:
                 tx(ax, W / 2, 1650 - dy, s1, 24, GOLD, al)
                 big = s2.split("\n")
                 for k, s in enumerate(big): tx(ax, W / 2, 1580 - dy - k * 72, s, 50, WHITE, al)
+        if self.hook: self.draw_hook(ax, t)
         # top bar
         tw_ = len(self.tag) * 14 + 60
         pill(ax, 60 + tw_ / 2, 1820, tw_, 56, self.tagcol, 0.95, z=30)
@@ -152,6 +160,66 @@ class Video:
         ax.add_patch(Rectangle((0, 0), W * t / self.END, 8, fc=self.tagcol, alpha=0.9, zorder=80))
         fig.canvas.draw(); buf = np.asarray(fig.canvas.buffer_rgba())[:, :, :3].copy(); plt.close(fig); return buf
 
+    def draw_hook(self, ax, t):
+        hk = self.hook; acc = self.tagcol; up = hk.get("upto", 0); rv = hk["reveal"]
+        h_end = self.T[up + 1] - 0.15 if up + 1 < len(self.T) else self.END
+        # 1) opening question card: visible from frame 0
+        al = 1 - ease(seg(t, h_end - 0.45, h_end))
+        if al > 0.01:
+            ax.add_patch(Rectangle((0, 0), W, H, fc=BG, alpha=0.93 * al, zorder=44))
+            tx(ax, W / 2, 1390, hk["kicker"], 30, acc, al, z=46)
+            qs = hk["q"].split("\n"); n = len(qs)
+            for k, ln in enumerate(qs):
+                tx(ax, W / 2, 1180 + (n - 1) / 2 * 106 - k * 106, ln, 74, WHITE, al, z=46)
+            pr = 1 + 0.06 * np.sin(t * 5)
+            glowdot(ax, W / 2, 1180 - (n + 1) / 2 * 106 - 60, 46 * pr, acc, al * 0.9, z=45)
+            tx(ax, W / 2, 1180 - (n + 1) / 2 * 106 - 60, "?", 56, BG, al, z=47)
+            tw_ = wpx("Answer at the end", 26) + 80
+            pill(ax, W / 2, 720, tw_, 66, CARD, al, ec=acc, lw=2.5, z=46)
+            tx(ax, W / 2, 720, "Answer at the end", 26, WHITE, al, z=47)
+        # 2) open-loop reminder between hook and reveal, with a filling ring
+        a2 = win(t, h_end - 0.2, self.T[rv] - 0.9, 0.4)
+        if a2 > 0.01:
+            prog = seg(t, h_end, self.T[rv] - 0.9)
+            msg = hk.get("short", "Answer coming up"); pw = wpx(msg, 21) + 110
+            pill(ax, W / 2, 330, pw, 60, CARD, 0.92 * a2, ec=acc, lw=2, z=31)
+            cx_ = W / 2 - pw / 2 + 38
+            ax.add_patch(Wedge((cx_, 330), 17, 90 - 360 * prog, 90, fc=to_rgba(acc, 0.9 * a2), ec="none", zorder=32))
+            ring(ax, cx_, 330, 17, acc, a2, lw=2, z=32)
+            tx(ax, cx_ + 30, 330, msg, 21, WHITE, a2, w="semibold", ha="left", z=32)
+        # 3) reveal: build-up flash, then answer card
+        tb = self.T[rv]
+        f = win(t, tb - hk.get("pause", 0.9) - 0.3, tb + 0.15, 0.25)
+        if f > 0.01:
+            ax.add_patch(Rectangle((0, 0), W, H, fc=BG, alpha=0.9 * f, zorder=44))
+            z_ = 1 + 0.25 * (1 - eout(seg(t, tb - hk.get("pause", 0.9) - 0.3, tb)))
+            tx(ax, W / 2, 1120, "THE ANSWER", 64 * z_, acc, f, z=46)
+        a3 = win(t, tb + 0.05, tb + self.D[rv] + 0.35, 0.3)
+        if a3 > 0.01:
+            ax.add_patch(Rectangle((0, 600), W, 1100, fc=BG, alpha=0.88 * a3, zorder=44))
+            tx(ax, W / 2, 1400, "THE ANSWER", 28, acc, a3, z=46)
+            ans = hk["answer"].split("\n"); n = len(ans); s_ = pop(t, tb + 0.05)
+            card(ax, 70, 1110 - n * 52 - 40, 940, n * 104 + 80, a3, ec=acc, fc=CARD, z=46, lw=3)
+            for k, ln in enumerate(ans):
+                tx(ax, W / 2, 1110 + (n - 1) / 2 * 104 - k * 104, ln, 60 * min(s_, 1.06), WHITE, a3, z=47)
+
+    def cover(self):
+        """Profile-grid cover (1080x1920). Everything important sits in the centre 1080x1080, so it survives 3:4, 4:5 and 1:1 crops."""
+        hk = self.hook; acc = self.tagcol
+        fig = plt.figure(figsize=(W / 100, H / 100), dpi=100); ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, W); ax.set_ylim(0, H); ax.axis("off")
+        fig.patch.set_facecolor(BG)
+        ax.imshow(np.clip(1 - np.hypot(xx - 540, yy - 960) / 1000, 0, 1) ** 2, extent=[0, W, 0, H], origin="lower", cmap=BGCMAP, aspect="auto", zorder=-5)
+        tw_ = wpx(self.tag, 24) + 70
+        pill(ax, W / 2, 1400, tw_, 64, acc, 1, z=30); tx(ax, W / 2, 1400, self.tag, 24, BG, 1, z=31)
+        tx(ax, W / 2, 1290, hk["kicker"], 32, acc, 1, z=31)
+        qs = hk.get("cover_q", hk["q"]).split("\n"); n = len(qs)
+        for k, ln in enumerate(qs):
+            tx(ax, W / 2, 1000 + (n - 1) / 2 * 118 - k * 118, ln, 84, WHITE, 1, z=31)
+        glowdot(ax, W / 2, 1000 - (n + 1) / 2 * 118 - 40, 44, acc, 1, z=30)
+        tx(ax, W / 2, 1000 - (n + 1) / 2 * 118 - 40, "?", 54, BG, 1, z=32)
+        tx(ax, W / 2, 470, "Bioinformatics for Pakistan", 26, MUTED, 1, w="semibold", z=31)
+        fig.savefig(f"{self.name}/cover.png", dpi=100, facecolor=BG); plt.close(fig)
+
     def audio(self, seed=0):
         SR = self.SR; n = int(self.END * SR); tt = np.arange(n) / SR; voice = np.zeros(n)
         for i, s in enumerate(self.T):
@@ -184,6 +252,13 @@ class Video:
             st = int(max(0, self.T[i0] - 0.75) * SR); L = int(0.7 * SR)
             if st + L >= n: continue
             nz = np.convolve(rng.normal(0, 1, L), np.ones(20) / 20, "same"); music[st:st + L] += nz * np.sin(np.linspace(0, np.pi, L)) ** 2 * 1.8
+        if self.hook:   # suspense riser into the reveal + soft hit, and a hit on frame 0
+            tb = self.T[self.hook["reveal"]]; L = int((self.hook.get("pause", 0.9) + 1.2) * SR); st = max(0, int(tb * SR) - L)
+            q = np.arange(int(tb * SR) - st) / SR; fr = 200 + 1400 * (q / q[-1]) ** 2
+            music[st:st + len(q)] += 1.6 * (q / q[-1]) ** 2 * (0.6 * np.sin(2 * np.pi * np.cumsum(fr) / SR) + 0.4 * np.convolve(rng.normal(0, 1, len(q)), np.ones(8) / 8, "same"))
+            for h0 in (int(tb * SR), int(0.05 * SR)):
+                e = min(n, h0 + int(0.6 * SR)); q = np.arange(e - h0) / SR
+                music[h0:e] += 4.0 * np.exp(-q * 7) * np.sin(2 * np.pi * (48 + 70 * np.exp(-q * 25)) * q)
         env = np.convolve(np.abs(voice), np.ones(int(0.3 * SR)) / int(0.3 * SR), "same")
         duck = 1 - 0.6 * np.clip(env / 0.05, 0, 1)
         fade = np.minimum(1, tt / 1.5) * np.minimum(1, (self.END - tt) / 2.0)
@@ -200,10 +275,12 @@ class Video:
             k, nparts = int(argv[2]), int(argv[3]); q = (self.N + nparts - 1) // nparts; a, b = k * q, min(self.N, (k + 1) * q)
             out = f"{self.name}/part{k}.mp4"
             p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-                                  "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "19", "-preset", "veryfast", out], stdin=subprocess.PIPE)
+                                  "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "14", "-preset", "veryfast", "-tune", "animation", out], stdin=subprocess.PIPE)
             for f in range(a, b): p.stdin.write(self.frame(f).tobytes())
             p.stdin.close(); p.wait(); print("done", out, flush=True)
         elif argv[1] == "audio":
             self.audio(seed)
+        elif argv[1] == "cover":
+            self.cover()
         elif argv[1] == "info":
             print(self.name, self.N, round(self.END, 1))
