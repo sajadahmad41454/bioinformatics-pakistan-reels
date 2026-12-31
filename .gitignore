@@ -3,3 +3,8 @@ __pycache__/
 
 # renderer scratch output (test frames, parts, music)
 engine/meme_*/
+
+# per-video scratch (narration wavs, render parts, test frames, tts timings)
+engine/examples/v_*/
+engine/examples/tts.json
+engine/examples/*.log
