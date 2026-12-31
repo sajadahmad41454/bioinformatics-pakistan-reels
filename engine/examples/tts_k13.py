@@ -1,0 +1,12 @@
+import soundfile as sf, json, os
+from kokoro_onnx import Kokoro
+M=os.environ.get("KOKORO_DIR","./")
+k=Kokoro(M+"kokoro-v1.0.onnx",M+"voices-v1.0.bin")
+lines=['Lab malaria parasites learned to survive artemisinin. Seven of their genes changed. Which one did it?', 'Stay till the end for the answer.', 'Malaria comes from Plasmodium parasites, spread by mosquitoes. Falciparum is the deadliest.', 'Scientists dosed a Tanzanian parasite with artemisinin for five years, next to a drug-free sibling line.', 'They sequenced both genomes and compared them, letter by letter.', 'Eight mutations, in seven genes. Seven suspects.', 'Next, they checked those genes in forty-nine parasites from Cambodian patients.', 'Parasites with mutations in one gene survived a drug pulse far better: eighteen point eight percent, versus zero point one seven.', 'In the lab line, that gene changed at codon four seventy-six: A T G to A T A, methionine to isoleucine.', 'Pakistani studies found none of its W H O validated resistance mutations. We keep watching.', 'So: seven suspects. Which gene was it?', 'K thirteen, a kelch protein gene. Its mutations are now the marker W H O tracks for artemisinin partial resistance.']
+disp=['Lab malaria parasites learned to survive artemisinin. Seven of their genes changed. Which one did it?', 'Stay till the end for the answer.', 'Malaria comes from Plasmodium parasites, spread by mosquitoes. P. falciparum is the deadliest.', 'Scientists dosed a Tanzanian parasite with artemisinin for five years, next to a drug-free sibling line.', 'They sequenced both genomes and compared them, letter by letter.', 'Eight mutations, in seven genes. Seven suspects.', 'Next, they checked those genes in 49 parasites from Cambodian patients.', 'Parasites with mutations in one gene survived a drug pulse far better: 18.8% vs 0.17% (medians).', 'In the lab line, that gene changed at codon 476: ATG to ATA, methionine to isoleucine.', 'Pakistani studies found none of its WHO-validated resistance mutations. We keep watching.', 'So: seven suspects. Which gene was it?', 'K13, a kelch protein gene. Its mutations are now the marker WHO tracks for artemisinin partial resistance.']
+os.makedirs("v_k13",exist_ok=True); durs=[]
+for i,l in enumerate(lines):
+    a,sr=k.create(l,voice="af_heart",speed=0.96,lang="en-us")
+    sf.write(f"v_k13/l{i}.wav",a,sr); durs.append(round(len(a)/sr,2))
+json.dump({"v_k13":{"lines":disp,"durs":durs,"sr":sr}},open("tts.json","w"),indent=1)
+print(durs,round(sum(durs),1), round(sum(durs)+0.15*12+0.15+0.9+2.0,1))
